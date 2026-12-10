@@ -567,7 +567,7 @@ function EditFields({ data, setData, existingClient }: { data: ParsedResult; set
   );
 }
 
-const TEAM_NAMES = ['Marco', 'Jeremy', 'Glenn', 'Gerald', 'Matthew', 'Yee Kai'];
+const TEAM_NAMES = ['Marco', 'Jeremy', 'Glenn', 'Gerald', 'Matthew', 'Yee Kai', 'Palaash'];
 
 function NotifyCheckboxes({ selected, onChange }: { selected: string[]; onChange: (names: string[]) => void }) {
   const toggle = (name: string) => {

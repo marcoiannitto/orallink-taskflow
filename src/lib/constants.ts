@@ -97,6 +97,7 @@ export const TEAM_MEMBERS = [
   { name: 'Gerald', role: 'COO', permission: 'member' as PermissionLevel, email: 'gerald@orallink.health', recordId: 'rec1TBtic3r5086Oq' },
   { name: 'Matthew', role: 'Intern', permission: 'intern' as PermissionLevel, email: 'matthew@orallink.health', recordId: 'recdYW5szjOfXWSKH' },
   { name: 'Yee Kai', role: 'Intern', permission: 'intern' as PermissionLevel, email: 'yeekai@orallink.health', recordId: 'recCwwb5ou2nBZ4wW' },
+  { name: 'Palaash', role: 'Intern', permission: 'intern' as PermissionLevel, email: 'palaash@orallink.health', recordId: 'rec0W0S4PGoTia4T3' },
 ] as const;
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'orallink-taskflow-dev-secret';
