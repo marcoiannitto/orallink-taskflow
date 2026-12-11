@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { getTasksDueSoon, getClientsDueFollowUp } from '@/lib/airtable';
 import { summarizeNextSteps } from '@/lib/ai-summary';
-import { taskReminderEmail, clientFollowUpEmail } from '@/lib/email-templates';
+import { dailyDigestEmail } from '@/lib/email-templates';
 import { TEAM_MEMBERS } from '@/lib/constants';
+import type { TaskRecord, ClientRecord } from '@/lib/airtable';
 
 let _resend: Resend | null = null;
 function getResend() {
@@ -11,6 +12,15 @@ function getResend() {
   return _resend;
 }
 const FROM_EMAIL = process.env.RESEND_FROM_EMAIL || 'taskflow@orallink.health';
+
+interface DigestItem {
+  type: 'task' | 'followup';
+  name: string;
+  dueDate?: string;
+  priority?: string;
+  status?: string;
+  nextSteps?: string;
+}
 
 export async function GET(req: NextRequest) {
   // Verify cron secret
@@ -26,7 +36,10 @@ export async function GET(req: NextRequest) {
     ]);
     const results: string[] = [];
 
-    // Task reminders — notify ALL responsible people
+    // Group items by team member
+    const digestByMember = new Map<string, { email: string; items: DigestItem[] }>();
+
+    // Add tasks to relevant members' digests
     for (const task of tasks) {
       const responsibleNames = (task.responsible || '')
         .split(',')
@@ -35,70 +48,79 @@ export async function GET(req: NextRequest) {
       const members = responsibleNames
         .map((name) => TEAM_MEMBERS.find((m) => m.name.toLowerCase() === name.toLowerCase()))
         .filter(Boolean);
-      if (members.length === 0) continue;
 
-      try {
-        await getResend().emails.send({
-          from: FROM_EMAIL,
-          to: members.map((m) => m!.email),
-          subject: `TaskFlow Reminder: ${task.task}`,
-          html: taskReminderEmail({
-            taskName: task.task,
-            dueDate: task.dueDate
-              ? new Date(task.dueDate).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })
-              : undefined,
-            priority: task.priority,
-            description: task.description,
-          }),
+      for (const member of members) {
+        if (!member) continue;
+        if (!digestByMember.has(member.name)) {
+          digestByMember.set(member.name, { email: member.email, items: [] });
+        }
+        digestByMember.get(member.name)!.items.push({
+          type: 'task',
+          name: task.task,
+          dueDate: task.dueDate
+            ? new Date(task.dueDate).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })
+            : undefined,
+          priority: task.priority,
         });
-
-        results.push(`Task reminder sent to ${members.map((m) => m!.name).join(', ')}: ${task.task}`);
-      } catch (emailError) {
-        console.error(`Failed to notify for task ${task.task}:`, emailError);
-        results.push(`FAILED task reminder: ${task.task}`);
       }
     }
 
-    // Client follow-up reminders — notify ALL responsible people
+    // Add client follow-ups to relevant members' digests
     for (const client of clients) {
-      const responsibleNames = client.responsible;
-      const members = responsibleNames
-        .map((name) => TEAM_MEMBERS.find((m) => m.name === name))
+      const members = client.responsible
+        .map((name) => TEAM_MEMBERS.find((m) => m.name.toLowerCase() === name.toLowerCase()))
         .filter(Boolean);
       if (members.length === 0) continue;
 
+      // AI-summarize next steps (once per client, shared across members)
+      const nextSteps = client.notes
+        ? await summarizeNextSteps(client.name, client.notes, client.status)
+        : 'No notes recorded. Check in with the client.';
+
+      const followUpDate = client.nextFollowUp
+        ? new Date(client.nextFollowUp).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })
+        : 'Today';
+
+      for (const member of members) {
+        if (!member) continue;
+        if (!digestByMember.has(member.name)) {
+          digestByMember.set(member.name, { email: member.email, items: [] });
+        }
+        digestByMember.get(member.name)!.items.push({
+          type: 'followup',
+          name: client.name,
+          dueDate: followUpDate,
+          status: client.status || 'Exploration',
+          nextSteps,
+        });
+      }
+    }
+
+    // Send one digest email per member
+    for (const [memberName, { email, items }] of digestByMember) {
+      if (items.length === 0) continue;
+
+      const taskItems = items.filter((i) => i.type === 'task');
+      const followUpItems = items.filter((i) => i.type === 'followup');
+
       try {
-        // AI-summarize next steps from notes
-        const nextSteps = client.notes
-          ? await summarizeNextSteps(client.name, client.notes, client.status)
-          : 'No notes recorded. Check in with the client.';
-
-        const followUpDate = client.nextFollowUp
-          ? new Date(client.nextFollowUp).toLocaleDateString('en-SG', { weekday: 'short', day: 'numeric', month: 'short' })
-          : 'Today';
-
         await getResend().emails.send({
           from: FROM_EMAIL,
-          to: members.map((m) => m!.email),
-          subject: `Client Follow-up: ${client.name}`,
-          html: clientFollowUpEmail({
-            clientName: client.name,
-            status: client.status || 'Exploration',
-            followUpDate,
-            nextSteps,
-          }),
+          to: email,
+          subject: `TaskFlow: ${items.length} item${items.length > 1 ? 's' : ''} need your attention`,
+          html: dailyDigestEmail({ tasks: taskItems, followUps: followUpItems }),
         });
-
-        results.push(`Follow-up reminder sent to ${members.map((m) => m!.name).join(', ')}: ${client.name}`);
+        results.push(`Digest sent to ${memberName} (${items.length} items)`);
       } catch (emailError) {
-        console.error(`Failed to send follow-up for ${client.name}:`, emailError);
-        results.push(`FAILED follow-up for ${client.name}`);
+        console.error(`Failed to send digest to ${memberName}:`, emailError);
+        results.push(`FAILED digest for ${memberName}`);
       }
     }
 
     return NextResponse.json({
       ok: true,
       processed: { tasks: tasks.length, clients: clients.length },
+      digests: digestByMember.size,
       results,
     });
   } catch (error) {
