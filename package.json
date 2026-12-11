@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.134.0",
+    "@vercel/blob": "^2.9.0",
     "airtable": "^0.12.2",
     "cookie": "^2.0.1",
     "jsonwebtoken": "^9.0.3",
