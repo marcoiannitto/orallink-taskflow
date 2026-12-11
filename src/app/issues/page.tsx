@@ -9,6 +9,7 @@ interface Issue {
   name: string;
   notes: string;
   status: string;
+  reportedBy: string;
   attachments: Array<{ url: string; filename: string; thumbnails?: { small?: { url: string }; large?: { url: string } } }>;
 }
 
@@ -236,6 +237,9 @@ export default function IssuesPage() {
                           issue.status === 'In progress' ? 'bg-amber-100 text-amber-700' :
                           'bg-red-100 text-red-700'
                         }`}>{issue.status}</span>
+                        {issue.reportedBy && (
+                          <span className="text-[10px] text-[#153543]/40">{issue.reportedBy}</span>
+                        )}
                         {issue.attachments.length > 0 && (
                           <span className="text-[10px] text-[#153543]/30">
                             <svg className="w-3.5 h-3.5 inline" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

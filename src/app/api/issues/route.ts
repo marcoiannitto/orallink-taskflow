@@ -11,6 +11,7 @@ const F = {
   NOTES: 'fldB490a4NS2l7X8E',
   STATUS: 'fldqJAsKm7AyMXzHr',
   ATTACHMENTS: 'fldwmVRBabUodjkRv',
+  REPORTED_BY: 'fldnJIrtY9sLsA3JO',
 };
 
 let _base: ReturnType<InstanceType<typeof Airtable>['base']> | null = null;
@@ -37,6 +38,7 @@ export async function GET() {
       name: (r.get(F.NAME) as string) || '',
       notes: (r.get(F.NOTES) as string) || '',
       status: (r.get(F.STATUS) as string) || 'Todo',
+      reportedBy: (r.get(F.REPORTED_BY) as string) || '',
       attachments: (r.get(F.ATTACHMENTS) as unknown as Array<{ url: string; filename: string; type: string; thumbnails?: { small?: { url: string }; large?: { url: string } } }>) || [],
     }));
 
@@ -60,8 +62,9 @@ export async function POST(req: NextRequest) {
 
     const fields: Partial<FieldSet> = {
       [F.NAME]: name,
-      [F.NOTES]: notes ? `[${user.name}] ${notes}` : `[Reported by ${user.name}]`,
+      [F.NOTES]: notes || '',
       [F.STATUS]: 'Todo',
+      [F.REPORTED_BY]: user.name,
     };
 
     // Airtable attachments accept an array of {url} objects
